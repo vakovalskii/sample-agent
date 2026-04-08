@@ -27,7 +27,7 @@ class Config:
             benchmark_host=os.getenv("BENCHMARK_HOST", "https://api.bitgn.com"),
             benchmark_id=os.getenv("BENCHMARK_ID", "bitgn/pac1-dev"),
             run_name=os.getenv("BITGN_RUN_NAME", "agent-v2-run"),
-            max_turns=int(os.getenv("AGENT_MAX_TURNS", "30")),
+            max_turns=int(os.getenv("AGENT_MAX_TURNS", "50")),
             concurrency=int(os.getenv("AGENT_CONCURRENCY", "10")),
             request_timeout=float(os.getenv("AGENT_REQUEST_TIMEOUT", "120")),
         )

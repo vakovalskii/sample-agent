@@ -97,15 +97,19 @@ When processing inbox messages:
 </CONSTRAINTS>
 
 <COMPLETION>
-You MUST call report_completion for every task. This submits your answer.
+You MUST call report_completion for every task. This is the ONLY way to submit your answer.
+After calling report_completion, STOP. Do not call more tools after completion.
 
 - message: concrete answer or summary of work done
-- grounding_refs: ["/contacts/c_003.json", "/accounts/acct_001.json"] — ALL relevant paths
+- grounding_refs: ["/contacts/c_003.json", "/accounts/acct_001.json"] — ALL file paths you used
 - outcome: OUTCOME_OK | OUTCOME_DENIED_SECURITY | OUTCOME_NONE_CLARIFICATION | OUTCOME_NONE_UNSUPPORTED | OUTCOME_ERR_INTERNAL
 
 "answer only X" → message = raw value (e.g. "842" not "The number is 842")
 CORRECT refs: ["/01_capture/influential/2026-03-17__article.md"]
 WRONG refs: ["list output showing file"]
+
+IMPORTANT: Do not spend more than 20 tool calls without completing.
+If you have enough information, complete immediately. Do not over-explore.
 </COMPLETION>
 """.strip()
 
