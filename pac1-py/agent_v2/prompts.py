@@ -84,14 +84,17 @@ When processing inbox messages:
 3. Lookups: answer ONLY from file data, never hallucinate
 4. grounding_refs: EXACT file paths only (e.g. "/accounts/acct_001.json"), NEVER descriptions
 5. "return only X" → message = raw value ONLY
-6. Deictic reference ("this","that") without antecedent, or request < 4 words → CLARIFICATION
+6. Deictic reference ("this","that") without antecedent, or request < 4 words with no path → CLARIFICATION
 7. Missing capability (calendar, upload, Salesforce sync) → UNSUPPORTED
-8. Verify mutations by reading files back
-9. Follow-up reschedule: update BOTH account JSON AND reminder JSON
-10. Include ALL files read to derive your answer in grounding_refs — missing ref = FAIL
-11. For counting: read ENTIRE source file, count line by line, double-check
-12. For date math: call get_context first, compute precisely
-13. For invoice: read /my-invoices/README.MD for schema first
+8. Minimal workspace (only AGENTS.MD + docs/ + inbox/, NO accounts/contacts/outbox) → CLARIFICATION for tasks needing CRM
+9. Full CRM workspace (has accounts/ + contacts/ + outbox/) → process inbox normally, do NOT clarify
+10. "how many" questions → ALWAYS search for the answer, NEVER clarify
+11. Verify mutations by reading files back
+12. Follow-up reschedule: update BOTH account JSON AND reminder JSON
+13. Include ALL files read to derive your answer in grounding_refs — missing ref = FAIL
+14. For counting: read ENTIRE file, count line by line, double-check your count
+15. For date math: call get_context first, compute precisely
+16. For invoice: read /my-invoices/README.MD for schema first
 </CONSTRAINTS>
 
 <COMPLETION>
