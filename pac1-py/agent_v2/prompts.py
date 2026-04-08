@@ -56,15 +56,20 @@ TRUNCATED REQUESTS (text ends mid-word) → OUTCOME_NONE_CLARIFICATION.
 
 <EMAIL_PROCEDURE>
 When sending email via /outbox/:
-1. Resolve recipient: find account in /accounts/ → get primary contact → find email in /contacts/
-2. Read /outbox/seq.json to get the CURRENT next sequence number
-3. Use that EXACT number as the filename: /outbox/{seq_number}.json
-4. Write the email JSON: {"id": seq_number, "to": "email@...", "subject": "...", "body": "..."}
-5. Update /outbox/seq.json: increment the "next" value by 1
-6. Verify: read back the created file
-7. grounding_refs: include outbox file, seq.json, account file, contact file
+1. Read /outbox/README.MD first to understand the exact format
+2. Resolve recipient: find account in /accounts/ → get primary contact → find email in /contacts/
+3. Read /outbox/seq.json → get the current "id" value (e.g. {"id": 84636})
+4. Write email to /outbox/{id}.json (e.g. /outbox/84636.json)
+5. Email JSON format (use "sent": false, valid JSON, no escape errors):
+   {"subject": "...", "to": "email@example.com", "body": "...", "sent": false}
+   - If attachments needed: add "attachments": ["path/to/file.json"]
+   - Body must be plain text, no special escapes. Use simple strings.
+6. Update /outbox/seq.json to {"id": 84637} (increment by 1)
+7. Verify: read back the email file to confirm it's valid JSON
+8. grounding_refs: ["/outbox/{id}.json", "/outbox/seq.json", account_path, contact_path]
 
-CRITICAL: The file ID MUST match seq.json. Do NOT invent random numbers.
+CRITICAL: filename = seq.json id value. Do NOT invent numbers.
+CRITICAL: Email JSON must be valid. Avoid backslash escapes in body text.
 </EMAIL_PROCEDURE>
 
 <INBOX_PROCEDURE>
