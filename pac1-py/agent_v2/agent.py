@@ -46,7 +46,7 @@ def create_agent(cfg: Config) -> Agent[TaskContext]:
         model=model,
         tools=ALL_TOOLS,
         model_settings=ModelSettings(
-            temperature=0.6,
+            temperature=1.0,
             max_tokens=4096,
         ),
     )
@@ -132,7 +132,7 @@ async def run_task(
             hooks=hooks,
             run_config=RunConfig(
                 model_settings=ModelSettings(
-                    temperature=0.6,
+                    temperature=1.0,
                     max_tokens=4096,
                 ),
             ),

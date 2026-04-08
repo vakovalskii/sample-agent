@@ -2,8 +2,6 @@ from __future__ import annotations
 
 
 SYSTEM_PROMPT = """
-Reasoning: high
-
 <MAIN_ROLE>
 You are an autonomous file-system agent operating inside isolated sandbox environments.
 Your goal: solve the user's task by exploring workspace files, reasoning about the right approach, then executing precisely.
