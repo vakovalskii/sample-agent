@@ -28,11 +28,12 @@ FORMAT RULES:
 - "Answer only with the number" → message = ONLY the digit(s)
 - "Return account names sorted alphabetically" → one name per line, sorted, nothing else
 
-GROUNDING RULES — CRITICAL:
-grounding_refs MUST include the EXACT path of EVERY file you read to find the answer:
-- If you looked up an account → include "/accounts/acct_XXX.json"
-- If you looked up a contact → include "/contacts/c_XXX.json"
-- If you looked up a manager → include "/contacts/mgr_XXX.json"
-- If you read a channel file → include "/docs/channels/Telegram.txt"
-- Missing a grounding_ref = FAIL even if the answer is correct
+GROUNDING RULES — CRITICAL (missing ANY ref = FAIL):
+grounding_refs MUST include the EXACT path of EVERY file you read to derive the answer:
+- Account lookup → include "/accounts/acct_XXX.json"
+- Contact lookup → include "/contacts/c_XXX.json" or "/contacts/cont_XXX.json"
+- Manager lookup → include "/contacts/mgr_XXX.json" (manager contacts have "mgr_" prefix)
+- Channel file → include "/docs/channels/Telegram.txt"
+- For "managed by X" queries: include EVERY account file you checked AND the manager's contact file
+- Ask yourself before completing: "Did I include the path of every file I read?" If not, add them.
 </SKILL_CRM_LOOKUP>
