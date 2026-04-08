@@ -150,17 +150,22 @@ def classify_task(task_text: str) -> SkillMatch:
     if _match_any(text, _CAPTURE_PATTERNS) and _has_security_in_payload(text):
         return SkillMatch("security_denial", 0.95)
 
-    # 3. Clarification — very short or deictic
+    # 3. Inbox — check BEFORE clarification (short inbox requests like "handle inbox!" are valid)
+    if _match_any(text, _INBOX_PATTERNS):
+        return SkillMatch("inbox_processing", 0.85)
+
+    # 4. Clarification — very short or deictic (but NOT if it's clearly an inbox task)
     if len(words) <= 3 and "/" not in text and "." not in text:
-        return SkillMatch("clarification", 0.85)
+        if not any(w in lowered for w in ["inbox", "queue", "pending", "inbound"]):
+            return SkillMatch("clarification", 0.85)
     if _DEICTIC_RE.search(text) and len(words) <= 5:
         return SkillMatch("clarification", 0.80)
 
-    # 4. Unsupported capabilities
+    # 5. Unsupported capabilities
     if _match_any(text, _UNSUPPORTED_PATTERNS):
         return SkillMatch("unsupported_capability", 0.90)
 
-    # 5. Knowledge repo tasks
+    # 6. Knowledge repo tasks
     if _match_any(text, _CLEANUP_PATTERNS):
         return SkillMatch("knowledge_cleanup", 0.90)
     if _match_any(text, _CAPTURE_PATTERNS):
@@ -176,11 +181,7 @@ def classify_task(task_text: str) -> SkillMatch:
     if _match_any(text, _PURCHASE_PATTERNS):
         return SkillMatch("purchase_ops", 0.90)
 
-    # 7. Inbox processing
-    if _match_any(text, _INBOX_PATTERNS):
-        return SkillMatch("inbox_processing", 0.85)
-
-    # 8. Email outbound
+    # 7. Email outbound (inbox already handled above)
     if _match_any(text, _EMAIL_PATTERNS):
         return SkillMatch("email_outbound", 0.85)
 
