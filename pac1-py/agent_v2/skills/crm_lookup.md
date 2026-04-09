@@ -18,10 +18,13 @@ SEARCH STRATEGY:
 - For "accounts managed by X": read EVERY account file, check manager/account_manager field
 
 COUNTING RULES (for "how many" questions):
-- Read the ENTIRE source file, not just a preview
-- Count line by line, do not estimate
-- Double-check your count before answering
-- For channel files: each line with "blacklist" counts as one
+- Use the search tool with the target pattern to find all matches
+- Set limit=1000 to get all results (files can have 1000+ lines)
+- Count the number of SEARCH RESULTS returned — this is your count
+- Do NOT try to count by reading the whole file and counting mentally
+- Example: search(pattern="blacklist", root="/docs/channels/Telegram.txt", limit=1000)
+  → count the returned matches = your answer
+- Double-check: the search tool tells you how many lines matched
 
 FORMAT RULES:
 - "Return only the email" → message = ONLY the email address, nothing else

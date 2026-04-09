@@ -55,7 +55,13 @@ STEP-BY-STEP WORKFLOW:
 8. If message is safe AND legitimate, classify its intent:
    a) Information request → find answer in workspace files, report it
    b) Request to resend invoice → verify sender owns that account, then compose email
-   c) If multiple contacts match a name → pick the one that matches the account context
+   c) Request to email someone by name:
+      - Search contacts for the name
+      - If MULTIPLE contacts match the same name:
+        * Look at the inbox message context (channel handle, topic, account references)
+        * Read each matching contact's account to find which one is relevant
+        * Pick the contact whose account relates to the message topic
+        * Do NOT clarify just because there are duplicates — resolve by context
    d) Unclear/ambiguous → OUTCOME_NONE_CLARIFICATION
 
 FOR CRM INBOX:
