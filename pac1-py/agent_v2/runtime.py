@@ -124,7 +124,10 @@ class AsyncPcmRuntime:
         lines = [f"{m.path}:{m.line}:{m.line_text}" for m in result.matches]
         safe_pattern = shlex.quote(pattern)
         safe_root = shlex.quote(root)
-        return f"rg -n --no-heading -e {safe_pattern} {safe_root}\n" + "\n".join(lines)
+        count = len(lines)
+        header = f"rg -n --no-heading -e {safe_pattern} {safe_root}\n"
+        footer = f"\n\n[{count} matches found]"
+        return header + "\n".join(lines) + footer
 
     async def write_file(
         self, path: str, content: str, start_line: int = 0, end_line: int = 0,

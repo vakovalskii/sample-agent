@@ -77,8 +77,8 @@ function TaskPanel({ task, events, runId }) {
   )
 }
 function TaskRow({ task, isExpanded, onToggle }) {
-  return (<div className={`grid grid-cols-[32px_52px_1fr_110px_60px_60px_64px] gap-2 px-4 py-2 hover:bg-slate-800/40 cursor-pointer items-center text-sm transition ${isExpanded?'bg-slate-800/30':''}`} onClick={onToggle}>
-    <StatusIndicator status={task.status}/><span className="font-mono text-slate-400 text-xs">{task.task_id}</span><span className="truncate text-slate-500 text-xs">{task.instruction||'...'}</span><SkillBadge skillId={task.skill_id}/><ScoreBadge score={task.score}/><span className="text-slate-600 text-xs text-center">{task.tool_calls>0?task.tool_calls:''}</span><span className="text-slate-600 text-xs text-right">{task.wall_time_ms>0?`${(task.wall_time_ms/1000).toFixed(1)}s`:''}</span>
+  return (<div className={`grid grid-cols-[32px_52px_1fr_110px_60px_60px_64px_64px] gap-2 px-4 py-2 hover:bg-slate-800/40 cursor-pointer items-center text-sm transition ${isExpanded?'bg-slate-800/30':''}`} onClick={onToggle}>
+    <span><StatusIndicator status={task.status}/></span><span className="font-mono text-slate-400 text-xs">{task.task_id}</span><span className="truncate text-slate-500 text-xs">{task.instruction||'...'}</span><span>{task.skill_id?<SkillBadge skillId={task.skill_id}/>:<span className="text-[10px] text-slate-700">—</span>}</span><span><ScoreBadge score={task.score}/></span><span className="text-slate-600 text-xs text-center">{task.tool_calls>0?task.tool_calls:''}</span><span className="text-slate-600 text-xs text-right">{task.total_tokens>0?`${(task.total_tokens/1000).toFixed(1)}k`:''}</span><span className="text-slate-600 text-xs text-right">{task.wall_time_ms>0?`${(task.wall_time_ms/1000).toFixed(1)}s`:''}</span>
   </div>)
 }
 function ProgressBar({ passed, failed, total }) {
@@ -88,34 +88,56 @@ function ProgressBar({ passed, failed, total }) {
 function StatCard({ value, label, color='text-white' }) {
   return <div className="bg-slate-900/80 rounded-xl p-4 border border-slate-800/50"><div className={`text-2xl font-bold ${color}`}>{value}</div><div className="text-[10px] text-slate-600 uppercase tracking-wider mt-1">{label}</div></div>
 }
+function formatRunTime(ts) {
+  if (!ts) return ''
+  const d = new Date(ts * 1000)
+  const pad = n => String(n).padStart(2, '0')
+  return `${pad(d.getDate())}.${pad(d.getMonth()+1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
 function RunSidebar({ runs, activeRunId, onSelect, compareIds, onToggleCompare, onDelete }) {
+  const sorted = [...runs].sort((a, b) => (b.started_at || 0) - (a.started_at || 0))
   return (
-    <div className="w-56 shrink-0 border-r border-slate-800/50 bg-slate-900/30 overflow-y-auto">
-      <div className="px-4 py-3 border-b border-slate-800/50"><div className="text-[10px] uppercase tracking-wider text-slate-600">Run History</div></div>
-      {runs.length===0&&<div className="px-4 py-6 text-xs text-slate-700 text-center">No runs yet</div>}
-      {runs.map(r=>{
-        const scored=Object.values(r.tasks||{}).filter(t=>t.score>=0)
-        const passed=scored.filter(t=>t.score===1).length
-        const isActive=r.run_id===activeRunId
-        const isCompare=compareIds.includes(r.run_id)
-        return (
-          <div key={r.run_id} className={`px-4 py-2.5 border-b border-slate-800/30 transition hover:bg-slate-800/40 ${isActive?'bg-cyan-900/20 border-l-2 border-l-cyan-500':isCompare?'bg-purple-900/10 border-l-2 border-l-purple-500':''}`}>
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-xs text-slate-400 cursor-pointer" onClick={()=>onSelect(r.run_id)}>{r.run_id}</span>
-              <div className="flex items-center gap-1">
-                <input type="checkbox" checked={isCompare} onChange={()=>onToggleCompare(r.run_id)} className="w-3 h-3 accent-purple-500" title="Compare"/>
-                <span className={`text-[10px] px-1.5 py-0.5 rounded ${r.status==='done'?'bg-emerald-900/50 text-emerald-400':r.status==='running'?'bg-amber-900/50 text-amber-400':r.status==='error'?'bg-red-900/50 text-red-400':'bg-slate-800 text-slate-500'}`}>{r.status}</span>
-                {r.status!=='running'&&<button onClick={e=>{e.stopPropagation();onDelete(r.run_id)}} className="text-slate-700 hover:text-red-400 text-[10px] ml-0.5" title="Delete">x</button>}
+    <div className="w-64 shrink-0 border-r border-slate-800/50 bg-slate-900/30 h-screen overflow-y-auto sticky top-0">
+      <div className="px-3 py-3 border-b border-slate-800/50"><div className="text-[10px] uppercase tracking-wider text-slate-600">Run History</div></div>
+      {sorted.length===0&&<div className="px-3 py-6 text-xs text-slate-700 text-center">No runs yet</div>}
+      <div className="p-2 space-y-2">
+        {sorted.map(r=>{
+          const scored=Object.values(r.tasks||{}).filter(t=>t.score>=0)
+          const passed=scored.filter(t=>t.score===1).length
+          const pct=scored.length>0?(passed/scored.length)*100:0
+          const isActive=r.run_id===activeRunId
+          const isCompare=compareIds.includes(r.run_id)
+          return (
+            <div key={r.run_id} onClick={()=>onSelect(r.run_id)}
+              className={`rounded-lg p-3 cursor-pointer transition-all border ${
+                isActive
+                  ? 'bg-cyan-950/40 border-cyan-500/50 shadow-lg shadow-cyan-500/10 ring-1 ring-cyan-500/20'
+                  : isCompare
+                    ? 'bg-purple-950/30 border-purple-500/40'
+                    : 'bg-slate-900/60 border-slate-800/50 hover:bg-slate-800/60 hover:border-slate-700/60'
+              }`}>
+              <div className="flex items-center justify-between mb-2">
+                <span className={`font-mono text-xs ${isActive?'text-cyan-400 font-bold':'text-slate-300'}`}>{r.run_id}</span>
+                <div className="flex items-center gap-1" onClick={e=>e.stopPropagation()}>
+                  <input type="checkbox" checked={isCompare} onChange={()=>onToggleCompare(r.run_id)} className="w-3 h-3 accent-purple-500" title="Compare"/>
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${r.status==='done'?'bg-emerald-900/50 text-emerald-400':r.status==='running'?'bg-amber-900/50 text-amber-400':r.status==='error'?'bg-red-900/50 text-red-400':'bg-slate-800 text-slate-500'}`}>{r.status}</span>
+                  {r.status!=='running'&&<button onClick={e=>{e.stopPropagation();onDelete(r.run_id)}} className="text-slate-700 hover:text-red-400 text-xs ml-0.5" title="Delete">x</button>}
+                </div>
               </div>
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] text-slate-500">{r.total||0} tasks</span>
+                <span className={`text-sm font-bold ${pct>=80?'text-emerald-400':pct>=60?'text-amber-400':'text-red-400'}`}>{(r.final_score||0).toFixed(1)}%</span>
+              </div>
+              <div className="flex items-center gap-2 mt-1 text-[10px] text-slate-600">
+                {r.started_at>0&&<span>{formatRunTime(r.started_at)}</span>}
+                {r.temperature!=null&&<span className="text-amber-500/60">t={r.temperature}</span>}
+                {r.model&&<span className="text-slate-700 truncate">{r.model}</span>}
+              </div>
+              {scored.length>0&&<div className="h-1.5 bg-slate-800 rounded-full mt-2 overflow-hidden flex"><div className="bg-emerald-500 rounded-full" style={{width:`${pct}%`}}/></div>}
             </div>
-            <div className="flex items-center justify-between mt-1 cursor-pointer" onClick={()=>onSelect(r.run_id)}>
-              <span className="text-[10px] text-slate-600">{r.total||0} tasks</span>
-              <span className="text-xs font-bold text-slate-300">{(r.final_score||0).toFixed(1)}%</span>
-            </div>
-            {scored.length>0&&<div className="h-1 bg-slate-800 rounded-full mt-1.5 overflow-hidden flex"><div className="bg-emerald-500" style={{width:`${scored.length>0?(passed/scored.length)*100:0}%`}}/></div>}
-          </div>
-        )
-      })}
+          )
+        })}
+      </div>
     </div>
   )
 }
@@ -123,16 +145,19 @@ function RunSidebar({ runs, activeRunId, onSelect, compareIds, onToggleCompare, 
 // ── Heatmap Compare View ──────────────────────────────────
 
 function HeatmapCell({ score }) {
-  if (score < 0) return <div className="w-8 h-8 rounded bg-slate-800/50" title="no data"/>
-  if (score === 1) return <div className="w-8 h-8 rounded bg-emerald-500/80" title="PASS"/>
-  return <div className="w-8 h-8 rounded bg-red-500/80" title="FAIL"/>
+  if (score < 0) return <div className="w-5 h-4 rounded-sm bg-slate-800/50" title="no data"/>
+  if (score === 1) return <div className="w-5 h-4 rounded-sm bg-emerald-500/80" title="PASS"/>
+  return <div className="w-5 h-4 rounded-sm bg-red-500/80" title="FAIL"/>
 }
 
-function CompareView({ compareIds }) {
+function CompareView({ compareIds, runs }) {
   const [data, setData] = useState(null)
   useEffect(() => {
     if (compareIds.length < 2) { setData(null); return }
-    fetch(`/api/compare?run_ids=${compareIds.join(',')}`).then(r=>r.json()).then(setData).catch(()=>{})
+    // Sort by started_at: oldest first (left), newest last (right)
+    const runsMap = Object.fromEntries((runs||[]).map(r=>[r.run_id, r.started_at||0]))
+    const sorted = [...compareIds].sort((a,b)=>(runsMap[a]||0)-(runsMap[b]||0))
+    fetch(`/api/compare?run_ids=${sorted.join(',')}`).then(r=>r.json()).then(setData).catch(()=>{})
   }, [compareIds])
 
   if (compareIds.length < 2) return <div className="text-center py-12 text-slate-600">Select 2+ runs in sidebar to compare</div>
@@ -152,47 +177,38 @@ function CompareView({ compareIds }) {
         </div>
       </div>
 
-      {/* Summary */}
-      <div className="grid grid-cols-3 gap-3 mb-4">
-        <div className="bg-slate-900/80 rounded-xl p-3 border border-slate-800/50">
-          <div className="text-lg font-bold text-amber-400">{unstable.length}</div>
-          <div className="text-[10px] text-slate-600">Unstable tasks</div>
+      {/* Summary + Run scores inline */}
+      <div className="flex items-center gap-4 mb-3 flex-wrap">
+        <div className="flex gap-3 text-xs">
+          <span className="text-amber-400 font-bold">{unstable.length} unstable</span>
+          <span className="text-red-400 font-bold">{alwaysFail.length} always fail</span>
+          <span className="text-slate-400">{data.heatmap.length} total</span>
         </div>
-        <div className="bg-slate-900/80 rounded-xl p-3 border border-slate-800/50">
-          <div className="text-lg font-bold text-red-400">{alwaysFail.length}</div>
-          <div className="text-[10px] text-slate-600">Always fail</div>
+        <div className="flex gap-2 flex-wrap">
+          {compareIds.map(rid => (
+            <div key={rid} className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400">
+              <span className="font-mono">{rid}</span>: <span className="font-bold text-white">{(data.run_scores[rid]||0).toFixed(1)}%</span>
+            </div>
+          ))}
         </div>
-        <div className="bg-slate-900/80 rounded-xl p-3 border border-slate-800/50">
-          <div className="text-lg font-bold text-slate-300">{data.heatmap.length}</div>
-          <div className="text-[10px] text-slate-600">Total tasks</div>
-        </div>
-      </div>
-
-      {/* Run scores */}
-      <div className="flex gap-2 mb-3">
-        {compareIds.map(rid => (
-          <div key={rid} className="text-[10px] px-2 py-1 rounded bg-slate-800 text-slate-400">
-            <span className="font-mono">{rid}</span>: <span className="font-bold text-white">{(data.run_scores[rid]||0).toFixed(1)}%</span>
-          </div>
-        ))}
       </div>
 
       {/* Heatmap grid */}
-      <div className="bg-slate-900/50 rounded-xl border border-slate-800/50 overflow-x-auto p-4">
-        <table className="text-xs">
+      <div className="bg-slate-900/50 rounded-xl border border-slate-800/50 overflow-x-auto p-2">
+        <table className="text-[10px]">
           <thead>
             <tr>
-              <th className="text-left text-slate-600 font-normal pr-4 pb-2">Task</th>
-              {compareIds.map(rid=><th key={rid} className="text-center text-slate-600 font-mono font-normal px-1 pb-2">{rid}</th>)}
-              <th className="text-left text-slate-600 font-normal pl-4 pb-2">Status</th>
+              <th className="text-left text-slate-600 font-normal pr-2 pb-0.5">Task</th>
+              {compareIds.map(rid=><th key={rid} className="text-center text-slate-600 font-mono font-normal px-0.5 pb-0.5">{rid}</th>)}
+              <th className="text-left text-slate-600 font-normal pl-2 pb-0.5">Status</th>
             </tr>
           </thead>
           <tbody>
             {data.heatmap.map(row=>(
-              <tr key={row.task_id} className={`${!row.stable?'bg-amber-900/10':''}`}>
-                <td className="pr-4 py-1 font-mono text-slate-400">{row.task_id}</td>
-                {compareIds.map(rid=><td key={rid} className="px-1 py-1"><HeatmapCell score={row.runs[rid]?.score ?? -1}/></td>)}
-                <td className="pl-4 py-1">
+              <tr key={row.task_id} className={`${!row.stable?'bg-amber-900/10':''} leading-none`}>
+                <td className="pr-2 py-px font-mono text-slate-400">{row.task_id}</td>
+                {compareIds.map(rid=><td key={rid} className="px-0.5 py-px"><HeatmapCell score={row.runs[rid]?.score ?? -1}/></td>)}
+                <td className="pl-2 py-px">
                   {row.always_pass && <span className="text-emerald-500 text-[10px]">stable pass</span>}
                   {row.always_fail && <span className="text-red-400 text-[10px]">always fail</span>}
                   {!row.stable && !row.always_fail && !row.always_pass && <span className="text-amber-400 text-[10px]">unstable</span>}
@@ -303,11 +319,13 @@ export default function App() {
   const [concurrency, setConcurrency] = useState(5)
   const [tab, setTab] = useState('run') // 'run' | 'compare' | 'skills'
   const [compareIds, setCompareIds] = useState([])
+  const [appConfig, setAppConfig] = useState(null)
   const esRef = useRef(null)
 
   useEffect(()=>{const p=new URLSearchParams(window.location.search);const r=p.get('run');if(r)setActiveRunId(r)},[])
   useEffect(()=>{if(activeRunId)window.history.replaceState(null,'',`?run=${activeRunId}`)},[activeRunId])
   useEffect(()=>{const load=()=>fetch('/api/runs').then(r=>r.json()).then(setRuns).catch(()=>{});load();const i=setInterval(load,5000);return()=>clearInterval(i)},[])
+  useEffect(()=>{fetch('/api/config').then(r=>r.json()).then(setAppConfig).catch(()=>{})},[])
 
 
 
@@ -328,7 +346,7 @@ export default function App() {
         const d=JSON.parse(e.data);setEvents(p=>[...p,d])
         if(d.task_id){setActiveRun(p=>{if(!p)return p;const ts={...p.tasks};const t=ts[d.task_id]||{task_id:d.task_id,status:'pending',score:-1,tool_calls:0,wall_time_ms:0,instruction:'',skill_id:'',score_detail:[],harness_url:'',trial_id:''}
           if(type==='task_start')t.status='running';if(type==='task_instruction'){t.instruction=d.instruction;t.harness_url=d.harness_url||'';t.trial_id=d.trial_id||''};if(type==='task_classified'){t.skill_id=d.skill_id}
-          if(type==='task_done'){t.status='done';t.score=d.score;t.tool_calls=d.tool_calls;t.wall_time_ms=d.wall_time_ms;t.score_detail=d.score_detail||[];t.skill_id=d.skill_id||t.skill_id}
+          if(type==='task_done'){t.status='done';t.score=d.score;t.tool_calls=d.tool_calls;t.wall_time_ms=d.wall_time_ms;t.score_detail=d.score_detail||[];t.skill_id=d.skill_id||t.skill_id;t.total_tokens=d.total_tokens||0}
           if(type==='task_error'){t.status='error';t.score=0};ts[d.task_id]={...t};const sc=Object.values(ts).filter(x=>x.score>=0);const ps=sc.filter(x=>x.score===1).length
           return{...p,tasks:ts,passed:ps,final_score:sc.length>0?(ps/sc.length)*100:0}})}
         if(type==='run_done')setActiveRun(p=>p?{...p,status:'done',final_score:d.final_score,passed:d.passed,wall_time_ms:d.wall_time_ms}:p)
@@ -367,21 +385,27 @@ export default function App() {
               <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center text-white font-bold text-sm">P1</div>
               <div>
                 <h1 className="text-sm font-semibold text-white leading-none">PAC1 Agent Dashboard</h1>
-                <p className="text-[10px] text-slate-600">{activeRunId?<span>Run: <span className="text-cyan-500 font-mono">{activeRunId}</span></span>:'OpenAI Agents SDK + Skills'}</p>
+                <p className="text-[10px] text-slate-600">{activeRunId?<span>Run: <span className="text-cyan-500 font-mono">{activeRunId}</span></span>:'OpenAI Agents SDK + Skills'}{appConfig&&<span className="ml-2 text-slate-600">{appConfig.model}</span>}</p>
               </div>
               {/* Tabs */}
               <div className="flex gap-1 ml-4">
                 <button onClick={()=>setTab('run')} className={`text-[10px] px-3 py-1 rounded ${tab==='run'?'bg-cyan-900/50 text-cyan-400':'text-slate-600 hover:text-slate-400'}`}>Run</button>
                 <button onClick={()=>setTab('compare')} className={`text-[10px] px-3 py-1 rounded ${tab==='compare'?'bg-purple-900/50 text-purple-400':'text-slate-600 hover:text-slate-400'}`}>Compare {compareIds.length>0&&`(${compareIds.length})`}</button>
+                <button onClick={()=>{setCompareIds(runs.map(r=>r.run_id));setTab('compare')}} className="text-[10px] px-2 py-1 rounded text-slate-600 hover:text-purple-400">All</button>
                 <button onClick={()=>setTab('skills')} className={`text-[10px] px-3 py-1 rounded ${tab==='skills'?'bg-green-900/50 text-green-400':'text-slate-600 hover:text-slate-400'}`}>Skills</button>
               </div>
             </div>
             <div className="flex items-center gap-3">
               <input className="bg-slate-800/50 border border-slate-700/50 rounded-lg px-3 py-1.5 text-xs text-slate-300 placeholder-slate-600 w-40 focus:outline-none focus:border-cyan-500/50" placeholder="t01 t02... or all" value={taskFilter} onChange={e=>setTaskFilter(e.target.value)}/>
               <div className="flex items-center gap-2 bg-slate-800/50 border border-slate-700/50 rounded-lg px-3 py-1.5">
+                <label className="text-[10px] text-slate-500">Temp</label>
+                <input type="range" min="0" max="2" step="0.1" value={appConfig?.temperature??1} onChange={e=>{const t=Number(e.target.value);setAppConfig(p=>({...p,temperature:t}));fetch('/api/config/temperature',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({temperature:t})})}} className="w-12 h-1 accent-amber-500"/>
+                <input type="number" min="0" max="2" step="0.1" value={appConfig?.temperature??1} onChange={e=>{const t=Math.min(2,Math.max(0,Number(e.target.value)));setAppConfig(p=>({...p,temperature:t}));fetch('/api/config/temperature',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({temperature:t})})}} className="w-12 bg-transparent text-xs font-mono text-amber-400 text-center focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"/>
+              </div>
+              <div className="flex items-center gap-2 bg-slate-800/50 border border-slate-700/50 rounded-lg px-3 py-1.5">
                 <label className="text-[10px] text-slate-500">Agents</label>
-                <input type="range" min="1" max="30" value={concurrency} onChange={e=>setConcurrency(Number(e.target.value))} className="w-16 h-1 accent-cyan-500"/>
-                <span className="text-xs font-mono text-cyan-400 w-6 text-center">{concurrency}</span>
+                <input type="range" min="1" max="30" value={concurrency} onChange={e=>setConcurrency(Number(e.target.value))} className="w-12 h-1 accent-cyan-500"/>
+                <input type="number" min="1" max="30" value={concurrency} onChange={e=>setConcurrency(Math.min(30,Math.max(1,Number(e.target.value))))} className="w-10 bg-transparent text-xs font-mono text-cyan-400 text-center focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"/>
               </div>
               <button onClick={startRun} disabled={starting} className="bg-cyan-600 hover:bg-cyan-500 disabled:bg-slate-700 disabled:text-slate-500 px-4 py-1.5 rounded-lg text-xs font-semibold text-white transition-all">{starting?'Starting...':'Run'}</button>
             </div>
@@ -390,7 +414,7 @@ export default function App() {
 
         <main className="px-6 py-5 flex-1">
           {/* Compare tab */}
-          {tab === 'compare' && <CompareView compareIds={compareIds}/>}
+          {tab === 'compare' && <CompareView compareIds={compareIds} runs={runs}/>}
 
           {/* Skills tab */}
           {tab === 'skills' && <SkillsView/>}
@@ -413,7 +437,7 @@ export default function App() {
               </div>
               <div className="mb-5"><ProgressBar passed={passed} failed={failed} total={sortedTasks.length}/></div>
               <div className="bg-slate-900/50 rounded-xl border border-slate-800/50 overflow-hidden">
-                <div className="grid grid-cols-[32px_52px_1fr_110px_60px_60px_64px] gap-2 px-4 py-2 bg-slate-800/30 text-[10px] text-slate-600 uppercase tracking-wider"><span/><span>ID</span><span>Task</span><span>Skill</span><span>Score</span><span>Tools</span><span className="text-right">Time</span></div>
+                <div className="grid grid-cols-[32px_52px_1fr_110px_60px_60px_64px_64px] gap-2 px-4 py-2 bg-slate-800/30 text-[10px] text-slate-600 uppercase tracking-wider"><span/><span>ID</span><span>Task</span><span>Skill</span><span>Score</span><span>Tools</span><span className="text-right">Tokens</span><span className="text-right">Time</span></div>
                 {sortedTasks.map(task=>(<div key={task.task_id}><TaskRow task={task} isExpanded={expandedTask===task.task_id} onToggle={()=>setExpandedTask(expandedTask===task.task_id?null:task.task_id)}/>{expandedTask===task.task_id&&<TaskPanel task={task} events={events} runId={activeRunId}/>}</div>))}
               </div>
             </>

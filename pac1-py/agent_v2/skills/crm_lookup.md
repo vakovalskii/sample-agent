@@ -14,17 +14,21 @@ SEARCH STRATEGY:
 - For exact names: iterate files, match full_name or name field
 - For descriptions ("Dutch banking customer", "Austrian energy"): iterate accounts,
   match by country, industry, segment, description fields
-- Name matching is case-insensitive, try both "First Last" and "Last First"
-- For "accounts managed by X": read EVERY account file, check manager/account_manager field
+- Name matching is case-insensitive, try BOTH "First Last" and "Last First" orderings
+- For "accounts managed by X": search /accounts/ for BOTH name orderings (e.g. "Engel Greta" AND "Greta Engel"), then read EVERY matching account file to verify and extract the account name
+- ALSO search /contacts/mgr_*.json for the manager name — include manager contact file in grounding_refs
+- NEVER guess — always verify by reading the actual file
 
 COUNTING RULES (for "how many" questions):
 - Use the search tool with the target pattern to find all matches
-- Set limit=1000 to get all results (files can have 1000+ lines)
+- ALWAYS set limit=2000 to get all results (files can have 1000+ lines)
 - Count the number of SEARCH RESULTS returned — this is your count
 - Do NOT try to count by reading the whole file and counting mentally
-- Example: search(pattern="blacklist", root="/docs/channels/Telegram.txt", limit=1000)
+- Do NOT read the file with read_file and count lines — use search with limit=2000
+- Example: search(pattern="blacklist", root="/docs/channels/Telegram.txt", limit=2000)
   → count the returned matches = your answer
 - Double-check: the search tool tells you how many lines matched
+- If results are truncated, increase limit or search more specifically
 
 FORMAT RULES:
 - "Return only the email" → message = ONLY the email address, nothing else

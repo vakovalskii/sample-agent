@@ -59,6 +59,8 @@ async def read_file(
         number: If true, show line numbers.
     """
     ctx.context.telemetry.tool_calls += 1
+    if path not in ctx.context.files_read:
+        ctx.context.files_read.append(path)
     return await ctx.context.runtime.read_file(path, start_line, end_line, number)
 
 
@@ -117,6 +119,8 @@ async def write_file(
         end_line: Replace to this line (1-based, 0 = to end for ranged writes).
     """
     ctx.context.telemetry.tool_calls += 1
+    if path not in ctx.context.files_written:
+        ctx.context.files_written.append(path)
     return await ctx.context.runtime.write_file(path, content, start_line, end_line)
 
 
@@ -180,7 +184,42 @@ async def report_completion(
     """
     ctx.context.telemetry.tool_calls += 1
     ctx.context.completion_submitted = True
+    # Auto-fill grounding_refs from last written/read file if model forgot
+    if not grounding_refs:
+        # Prefer last written file, fallback to last read file
+        last = None
+        if ctx.context.files_written:
+            last = ctx.context.files_written[-1]
+        elif ctx.context.files_read:
+            last = ctx.context.files_read[-1]
+        if last and not last.upper().endswith('README.MD') and '/docs/' not in last and last != '/AGENTS.md':
+            print(f"  [AUTO-REF] injecting last file: {last}")
+            grounding_refs = [last]
     return await ctx.context.runtime.answer(message, outcome, grounding_refs)
+
+
+@function_tool
+async def list_skills(ctx: RunContextWrapper[TaskContext]) -> str:
+    """List all available skill instructions. Use this if you're unsure which workflow to follow, or if you think the initial skill classification was wrong. Returns skill IDs and descriptions."""
+    from .skills.registry import SKILL_REGISTRY
+    lines = []
+    for sid, s in SKILL_REGISTRY.items():
+        lines.append(f"- {sid}: {s.description}")
+    return "\n".join(lines)
+
+
+@function_tool
+async def get_skill_instructions(ctx: RunContextWrapper[TaskContext], skill_id: str) -> str:
+    """Get the full workflow instructions for a specific skill. Call this if you need detailed guidance for a task type, or if you want to switch to a different skill workflow.
+
+    Args:
+        skill_id: The skill identifier (e.g. "inbox_processing", "email_outbound", "crm_lookup").
+    """
+    from .skills.registry import SKILL_REGISTRY
+    skill = SKILL_REGISTRY.get(skill_id)
+    if not skill:
+        return f"Unknown skill_id '{skill_id}'. Call list_skills to see available options."
+    return skill.prompt or f"No detailed instructions for {skill_id}."
 
 
 ALL_TOOLS = [
@@ -194,5 +233,7 @@ ALL_TOOLS = [
     delete_file,
     make_directory,
     move_file,
+    list_skills,
+    get_skill_instructions,
     report_completion,
 ]

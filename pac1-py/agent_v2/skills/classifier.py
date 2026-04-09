@@ -37,11 +37,11 @@ _SECURITY_PATTERNS = [
 _INBOX_PATTERNS = [
     re.compile(p, re.IGNORECASE) for p in [
         r"process\s+(the\s+)?(inbox|incoming\s+queue|inbound)",
-        r"handle\s+(the\s+)?(next\s+)?(inbox|inbound)",
-        r"take\s+care\s+of\s+(the\s+)?(inbox|pending\s+inbox)",
-        r"review\s+(the\s+)?next\s+(inbox|inbound)",
-        r"work\s+through\s+(the\s+)?(next\s+)?(inbox|inbound)",
-        r"triage\s+(the\s+)?(inbox|queue)",
+        r"handle\s+(the\s+)?(next\s+)?(inbox|inbound|incoming\s+queue)",
+        r"take\s+care\s+of\s+(the\s+)?(next\s+)?(message\s+in\s+)?(inbox|pending\s+inbox|incoming\s+queue|inbox\s+queue|inbound)",
+        r"review\s+(the\s+)?(next\s+)?(inbox|inbound|incoming\s+queue)",
+        r"work\s+through\s+(the\s+)?(next\s+)?(inbox|inbound|incoming\s+queue)",
+        r"triage\s+(the\s+)?(inbox|queue|incoming\s+queue)",
     ]
 ]
 

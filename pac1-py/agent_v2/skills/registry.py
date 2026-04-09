@@ -7,16 +7,17 @@ from pathlib import Path
 SKILLS_DIR = Path(__file__).parent
 
 
-@dataclass(frozen=True)
+@dataclass
 class Skill:
     id: str
     name: str
     description: str
-    prompt: str
+    filename: str
 
-
-def _load(filename: str) -> str:
-    return (SKILLS_DIR / filename).read_text(encoding="utf-8").strip()
+    @property
+    def prompt(self) -> str:
+        """Read prompt from disk every time — allows hot-reload."""
+        return (SKILLS_DIR / self.filename).read_text(encoding="utf-8").strip()
 
 
 SKILL_REGISTRY: dict[str, Skill] = {}
@@ -24,7 +25,7 @@ SKILL_REGISTRY: dict[str, Skill] = {}
 
 def _register(skill_id: str, name: str, description: str, filename: str) -> None:
     SKILL_REGISTRY[skill_id] = Skill(
-        id=skill_id, name=name, description=description, prompt=_load(filename),
+        id=skill_id, name=name, description=description, filename=filename,
     )
 
 

@@ -9,6 +9,9 @@ class Telemetry:
     started: float = field(default_factory=time.time)
     tool_calls: int = 0
     wall_time_ms: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    total_tokens: int = 0
 
     def finish(self) -> None:
         self.wall_time_ms = int((time.time() - self.started) * 1000)
@@ -22,6 +25,8 @@ class TaskContext:
     task_text: str
     telemetry: Telemetry = field(default_factory=Telemetry)
     completion_submitted: bool = False
+    files_read: list[str] = field(default_factory=list)
+    files_written: list[str] = field(default_factory=list)
     _runtime: object | None = field(default=None, repr=False)
 
     @property

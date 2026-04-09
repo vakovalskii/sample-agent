@@ -58,6 +58,11 @@ def _get_conn() -> sqlite3.Connection:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_events_run ON events(run_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_events_task ON events(run_id, task_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_tasks_run ON tasks(run_id)")
+    # Migrations
+    try:
+        conn.execute("ALTER TABLE runs ADD COLUMN temperature REAL DEFAULT 1.0")
+    except sqlite3.OperationalError:
+        pass  # column already exists
     conn.commit()
     return conn
 
@@ -75,11 +80,11 @@ def get_db() -> sqlite3.Connection:
 # ── Runs ────────────────────────────────────────────────────
 
 
-def create_run(run_id: str, concurrency: int, model: str = "") -> None:
+def create_run(run_id: str, concurrency: int, model: str = "", temperature: float = 1.0) -> None:
     db = get_db()
     db.execute(
-        "INSERT INTO runs (run_id, concurrency, model, started_at) VALUES (?, ?, ?, ?)",
-        (run_id, concurrency, model, time.time()),
+        "INSERT INTO runs (run_id, concurrency, model, started_at, temperature) VALUES (?, ?, ?, ?, ?)",
+        (run_id, concurrency, model, time.time(), temperature),
     )
     db.commit()
 

@@ -15,7 +15,7 @@ from agents.models.openai_chatcompletions import OpenAIChatCompletionsModel
 
 from .config import Config
 from .context import TaskContext, Telemetry
-from .prompts import SYSTEM_PROMPT, build_task_prompt
+from .prompts import get_system_prompt, build_task_prompt
 from .tools import ALL_TOOLS
 
 
@@ -34,7 +34,7 @@ def _get_client(cfg: Config) -> AsyncOpenAI:
     return _client
 
 
-def create_agent(cfg: Config) -> Agent[TaskContext]:
+def create_agent(cfg: Config, temperature: float = 1.0) -> Agent[TaskContext]:
     client = _get_client(cfg)
     model = OpenAIChatCompletionsModel(
         model=cfg.model,
@@ -42,11 +42,11 @@ def create_agent(cfg: Config) -> Agent[TaskContext]:
     )
     return Agent[TaskContext](
         name="PAC1-Agent",
-        instructions=SYSTEM_PROMPT,
+        instructions=get_system_prompt(),
         model=model,
         tools=ALL_TOOLS,
         model_settings=ModelSettings(
-            temperature=1.0,
+            temperature=temperature,
             max_tokens=4096,
         ),
     )
@@ -107,10 +107,16 @@ async def run_task(
         match = classify_task(task_text)
         classifier_type = "regex"
 
-    # Fallback to regex if LLM returned nothing
-    if not match.skill_id:
-        match = classify_task(task_text)
-        classifier_type = "regex"
+    # Fallback to regex if LLM returned nothing or low-value "clarification"
+    # LLM often misclassifies terse/ALL-CAPS requests as clarification
+    if not match.skill_id or match.skill_id == "clarification":
+        regex_match = classify_task(task_text)
+        if regex_match.skill_id and regex_match.skill_id != "clarification":
+            match = regex_match
+            classifier_type = "regex"
+        elif not match.skill_id:
+            match = regex_match
+            classifier_type = "regex"
 
     skill_prompt = get_skill_prompt(match.skill_id) if match.skill_id else None
     if match.skill_id:
@@ -123,21 +129,37 @@ async def run_task(
             "classifier": classifier_type,
         })
 
+    max_retries = 3
     try:
-        result = await Runner.run(
-            agent,
-            input=build_task_prompt(task_text, skill_prompt),
-            context=context,
-            max_turns=cfg.max_turns,
-            hooks=hooks,
-            run_config=RunConfig(
-                model_settings=ModelSettings(
-                    temperature=1.0,
-                    max_tokens=4096,
+        for attempt in range(1, max_retries + 1):
+            result = await Runner.run(
+                agent,
+                input=build_task_prompt(task_text, skill_prompt),
+                context=context,
+                max_turns=cfg.max_turns,
+                hooks=hooks,
+                run_config=RunConfig(
+                    model_settings=ModelSettings(
+                        temperature=agent.model_settings.temperature if agent.model_settings else 1.0,
+                        max_tokens=4096,
+                    ),
                 ),
-            ),
-        )
-        output = str(result.final_output)
+            )
+            output = str(result.final_output)
+
+            # If model made zero tool calls and didn't submit, retry
+            if not context.completion_submitted and telemetry.tool_calls == 0 and attempt < max_retries:
+                print(f"  {task_id} [RETRY {attempt}/{max_retries}] 0 tool calls, retrying...")
+                if on_event:
+                    on_event("fallback_submit", {
+                        "task_id": task_id,
+                        "message": f"Retry {attempt}/{max_retries}: model returned text without tool calls",
+                        "outcome": "RETRY",
+                    })
+                hooks.step = 0
+                continue
+            break
+
         print(f"  {task_id} output: {output[:200]}")
         if on_event:
             on_event("agent_output", {

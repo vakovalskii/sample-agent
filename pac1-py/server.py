@@ -67,12 +67,15 @@ class BenchmarkRun:
     final_score: float = 0.0
     started_at: float = 0.0
     finished_at: float = 0.0
+    temperature: float = 1.0
+    model: str = ""
 
 
 _runs: dict[str, BenchmarkRun] = {}
 _event_queues: dict[str, list[asyncio.Queue]] = {}
 _cfg: Config | None = None
 _agent = None
+_temperature: float = 1.0
 
 
 def _get_cfg() -> Config:
@@ -83,9 +86,9 @@ def _get_cfg() -> Config:
 
 
 def _get_agent():
-    global _agent
-    if _agent is None:
-        _agent = create_agent(_get_cfg())
+    global _agent, _temperature
+    # Recreate agent to pick up temperature changes
+    _agent = create_agent(_get_cfg(), temperature=_temperature)
     return _agent
 
 
@@ -215,6 +218,9 @@ async def _run_single(
             "tool_calls": task_result.tool_calls,
             "wall_time_ms": task_result.wall_time_ms,
             "skill_id": task_result.skill_id,
+            "input_tokens": telemetry.input_tokens,
+            "output_tokens": telemetry.output_tokens,
+            "total_tokens": telemetry.total_tokens,
         })
 
     except Exception as exc:
@@ -340,6 +346,8 @@ def _run_to_dict(run: BenchmarkRun) -> dict:
         "total": len(run.tasks),
         "wall_time_ms": int((run.finished_at - run.started_at) * 1000) if run.finished_at and run.started_at else 0,
         "started_at": run.started_at,
+        "temperature": getattr(run, 'temperature', 1.0),
+        "model": getattr(run, 'model', ''),
     }
 
 
@@ -361,6 +369,8 @@ async def _startup():
         run.final_score = rd.get("final_score", 0)
         run.started_at = rd.get("started_at", 0)
         run.finished_at = rd.get("finished_at", 0) or time.time()
+        run.temperature = rd.get("temperature", 1.0)
+        run.model = rd.get("model", "")
         for tid, td in rd.get("tasks", {}).items():
             run.tasks[tid] = TaskResult(
                 task_id=td["task_id"],
@@ -385,7 +395,17 @@ class RunRequest(BaseModel):
 @app.get("/api/config")
 async def get_config():
     cfg = _get_cfg()
-    return {"model": cfg.model, "concurrency": cfg.concurrency, "max_turns": cfg.max_turns, "benchmark_id": cfg.benchmark_id}
+    return {"model": cfg.model, "concurrency": cfg.concurrency, "max_turns": cfg.max_turns, "benchmark_id": cfg.benchmark_id, "temperature": _temperature}
+
+
+@app.put("/api/config/temperature")
+async def set_temperature(body: dict):
+    global _temperature
+    t = float(body.get("temperature", 1.0))
+    if t < 0 or t > 2:
+        return {"error": "temperature must be between 0 and 2"}
+    _temperature = t
+    return {"temperature": _temperature}
 
 
 @app.get("/api/skills")
@@ -396,15 +416,15 @@ async def list_skills():
 @app.get("/api/prompt")
 async def get_prompt():
     """Return the full system prompt as markdown."""
-    from agent_v2.prompts import SYSTEM_PROMPT
-    return {"prompt": SYSTEM_PROMPT}
+    from agent_v2.prompts import get_system_prompt
+    return {"prompt": get_system_prompt()}
 
 
 @app.post("/api/runs")
 async def start_run(req: RunRequest):
     run_id = str(uuid.uuid4())[:8]
-    _runs[run_id] = BenchmarkRun(run_id=run_id, concurrency=req.concurrency)
-    store.create_run(run_id, req.concurrency, model=_get_cfg().model)
+    _runs[run_id] = BenchmarkRun(run_id=run_id, concurrency=req.concurrency, temperature=_temperature, model=_get_cfg().model)
+    store.create_run(run_id, req.concurrency, model=_get_cfg().model, temperature=_temperature)
     asyncio.create_task(_run_benchmark_async(run_id, req.task_filter))
     return {"run_id": run_id}
 

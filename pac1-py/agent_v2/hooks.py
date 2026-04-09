@@ -42,8 +42,9 @@ class LiveHooks(RunHooks[TaskContext]):
 
     async def on_llm_end(self, context, agent, response) -> None:
         elapsed = int((time.time() - self.llm_start_time) * 1000)
-        # Extract response text
+        # Extract full response text and tool calls
         output_text = ""
+        tool_calls = []
         try:
             if hasattr(response, "output"):
                 for item in response.output:
@@ -51,18 +52,42 @@ class LiveHooks(RunHooks[TaskContext]):
                         for part in item.content:
                             if hasattr(part, "text"):
                                 output_text += part.text
+                    # Capture tool call names
+                    item_type = getattr(item, "type", "")
+                    if item_type == "function_call" or hasattr(item, "call_id"):
+                        name = getattr(item, "name", "") or getattr(item, "function", {}).get("name", "")
+                        if name:
+                            tool_calls.append(name)
         except Exception:
             pass
 
+        # Track token usage
+        usage_info = ""
+        try:
+            if hasattr(response, "usage") and response.usage:
+                u = response.usage
+                ctx = context.context
+                ctx.telemetry.input_tokens += u.input_tokens or 0
+                ctx.telemetry.output_tokens += u.output_tokens or 0
+                ctx.telemetry.total_tokens += u.total_tokens or 0
+                usage_info = f" [{u.input_tokens}+{u.output_tokens}={u.total_tokens}tok]"
+        except Exception:
+            pass
+
+        has_tools = "+" + ",".join(tool_calls) if tool_calls else ""
         print(
             f"  {CLI_DIM}{self.task_id} step {self.step}: "
-            f"LLM responded ({elapsed}ms){CLI_CLR}",
+            f"LLM responded ({elapsed}ms){has_tools}{usage_info}{CLI_CLR}",
             flush=True,
         )
+        if output_text:
+            print(f"  {CLI_DIM}{self.task_id} LLM text: {output_text[:500]}{CLI_CLR}", flush=True)
+
         self._emit("llm_end", {
             "step": self.step,
             "elapsed_ms": elapsed,
-            "output_preview": output_text[:300] if output_text else "",
+            "output_preview": output_text[:2000] if output_text else "",
+            "tool_calls": tool_calls,
         })
 
     async def on_tool_start(self, context, agent, tool) -> None:
