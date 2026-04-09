@@ -76,10 +76,10 @@ async def find_files(
         name: Filename pattern to search for.
         root: Directory to search in (default "/").
         kind: Filter type — "all", "files", or "dirs".
-        limit: Maximum results (1-20).
+        limit: Maximum results (1-100).
     """
     ctx.context.telemetry.tool_calls += 1
-    return await ctx.context.runtime.find_files(name, root, kind, min(limit, 20))
+    return await ctx.context.runtime.find_files(name, root, kind, min(limit, 100))
 
 
 @function_tool
@@ -89,15 +89,15 @@ async def search(
     root: str = "/",
     limit: int = 10,
 ) -> str:
-    """Full-text search across files (regex supported).
+    """Full-text search across files (regex supported). For counting, set limit=1000.
 
     Args:
         pattern: Search pattern (regex).
         root: Directory to search in (default "/").
-        limit: Maximum results (1-20).
+        limit: Maximum results (1-2000). Use 1000+ for counting queries.
     """
     ctx.context.telemetry.tool_calls += 1
-    return await ctx.context.runtime.search(pattern, root, min(limit, 20))
+    return await ctx.context.runtime.search(pattern, root, min(limit, 2000))
 
 
 @function_tool
