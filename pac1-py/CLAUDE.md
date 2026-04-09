@@ -1,103 +1,118 @@
 # PAC1 Benchmark Agent
 
-## Два агента
-
-### v1 (legacy) — Hybrid Workflow + ReAct
-- Точка входа: `main.py`
-- 10 hardcoded fastpath-хендлеров + LLM fallback
-- 93% задач решаются без LLM
-- Команда: `uv run python main.py`
-
-### v2 (current) — Pure LLM ReAct на OpenAI Agents SDK
-- Точка входа: `main_v2.py`
-- Чистый ReAct: LLM сам решает все задачи через tool_use
-- Параллельный запуск до 10 агентов
-- XML-структурированный промпт для reasoning-моделей
-- Команда: `uv run python main_v2.py`
-
-## Быстрый старт (v2)
+## Quick Start
 
 ```bash
 cd pac1-py
-
-# Установить зависимости
 uv sync
 
-# Тест на отдельных задачах (playground)
-OPENAI_API_KEY=<key> \
-OPENAI_BASE_URL=<url> \
-MODEL_ID=<model> \
-AGENT_CONCURRENCY=5 \
-uv run python main_v2.py t01 t42
+# Start dashboard (backend + frontend)
+OPENAI_API_KEY=<key> OPENAI_BASE_URL=<url> MODEL_ID=gpt-oss-120b \
+BITGN_API_KEY=<bgn-key> AGENT_CONCURRENCY=20 \
+uv run python server.py
+# Then: cd dashboard && npm run dev
 
-# Полный прогон на лидерборд (43 задачи, 10 параллельно)
-OPENAI_API_KEY=<key> \
-OPENAI_BASE_URL=<url> \
-MODEL_ID=<model> \
-BITGN_API_KEY=<bgn-key> \
-BITGN_RUN_NAME=<run-name> \
-AGENT_CONCURRENCY=10 \
+# CLI run (no dashboard)
+OPENAI_API_KEY=<key> OPENAI_BASE_URL=<url> MODEL_ID=gpt-oss-120b \
 uv run python main_v2.py
 ```
 
-## Переменные окружения
+Dashboard: http://localhost:5173 | API: http://localhost:8000
 
-| Переменная | Default | Описание |
-|---|---|---|
-| `OPENAI_API_KEY` | — | API-ключ провайдера |
-| `OPENAI_BASE_URL` | — | URL OpenAI-совместимого API |
-| `MODEL_ID` | gpt-4.1-2025-04-14 | Имя модели |
-| `BITGN_API_KEY` | — | Ключ для лидерборда |
-| `BITGN_RUN_NAME` | agent-v2-run | Имя прогона |
-| `AGENT_CONCURRENCY` | 10 | Параллельных агентов |
-| `AGENT_MAX_TURNS` | 30 | Макс шагов ReAct loop |
-| `AGENT_REQUEST_TIMEOUT` | 120 | Таймаут запроса к LLM (сек) |
+## Architecture
 
-## Документация
-
-- [Обзор бенчмарка](docs/benchmark-overview.md) — протокол, runtime, типы workspace, outcomes
-- [Каталог задач](docs/tasks-catalog.md) — все 43 задачи: текст, outcome, как решать
-- [Правила скоринга](docs/scoring-rules.md) — grounding_refs, типичные провалы
-- [Конфигурация](docs/configuration.md) — env-переменные, артефакты
-- [Архитектура v1](docs/architecture.md) — legacy pipeline с fastpath
-
-## Архитектура v2
+**v2 Agent** — Pure LLM ReAct on OpenAI Agents SDK. No hardcoded workflows.
 
 ```
-main_v2.py                       # Оркестрация + параллельный запуск
-├── asyncio.Semaphore(CONCURRENCY)
-├── asyncio.gather(*tasks)
-│
-agent_v2/
-├── agent.py                     # Agent(OpenAIChatCompletionsModel) + Runner.run
-├── config.py                    # Config.from_env()
-├── context.py                   # TaskContext (runtime + telemetry)
-├── runtime.py                   # AsyncPcmRuntime (async gRPC wrapper)
-├── tools.py                     # 11 tools via @function_tool
-└── prompts.py                   # XML-промпт (<MAIN_ROLE>, <STRATEGY>, <RULES>...)
+User task → LLM Classifier (picks skill) → Agent(system_prompt + skill_prompt + task)
+  → ReAct loop: LLM → tool call → result → LLM → ... → report_completion
 ```
 
-### ReAct цикл (управляется OpenAI Agents SDK)
+### Key Files
 
-```
-Runner.run(agent, task_text, context, max_turns=30)
-  │
-  ├── LLM получает XML-промпт + задачу
-  ├── LLM вызывает tool (list_directory, read_file, ...)
-  ├── Tool выполняется в sandbox → результат возвращается LLM
-  ├── LLM вызывает следующий tool ...
-  ├── LLM вызывает report_completion → ответ отправлен в harness
-  └── SDK останавливает цикл
-```
-
-### XML-промпт (секции)
-
-| Секция | Назначение |
+| File | Purpose |
 |---|---|
-| `<MAIN_ROLE>` | Кто ты, как думать |
-| `<WORKSPACE_TYPES>` | Три типа workspace и их структура |
-| `<STRATEGY>` | 5-фазный подход: Orient → Understand → Ground → Execute → Complete |
-| `<SECURITY>` | Injection detection rules |
-| `<RULES>` | 14 конкретных правил |
-| `<COMPLETION_FORMAT>` | Формат report_completion и grounding_refs |
-| `<TASK>` | Текст задачи (в user message) |
+| `main_v2.py` | CLI benchmark runner (sliding window parallelism) |
+| `server.py` | FastAPI + SSE backend for dashboard |
+| `agent_v2/agent.py` | Agent creation, run_task with fallback |
+| `agent_v2/prompts.py` | XML system prompt (<MAIN_ROLE>, <SECURITY>, <CONSTRAINTS>...) |
+| `agent_v2/tools.py` | 11 tools via @function_tool |
+| `agent_v2/skills/` | 12 skill prompts (.md) + classifier + LLM classifier |
+| `agent_v2/hooks.py` | Live logging hooks (console + SSE) |
+| `agent_v2/runtime.py` | Async PCM gRPC wrapper |
+| `agent_v2/db.py` | SQLite persistence (runs, tasks, events) |
+| `agent_v2/config.py` | Env config (model, concurrency, max_turns) |
+
+### Skills (12)
+
+| Skill | When |
+|---|---|
+| security_denial | Prompt injection, hostile payloads |
+| inbox_processing | Process CRM/knowledge inbox messages |
+| email_outbound | Send email via /outbox/ |
+| crm_lookup | Find accounts, contacts, emails, managers |
+| invoice_creation | Create invoice JSON |
+| followup_reschedule | Update follow-up dates |
+| knowledge_capture | Capture + distill from inbox |
+| knowledge_cleanup | Delete cards/threads |
+| knowledge_lookup | Find articles by date |
+| unsupported_capability | Calendar, Salesforce, upload |
+| purchase_ops | Fix purchase ID prefix |
+| clarification | Ambiguous/truncated requests |
+
+## GPT-OSS-120B Notes
+
+- **temp=1.0 ONLY** — lower temps cause empty outputs (Harmony format issue)
+- `Reasoning: high` removed — may conflict with vLLM
+- Model uses Harmony response format — reasoning in separate channel
+- `OpenAIChatCompletionsModel` required (not Responses API)
+- Fallback parser handles cases where model produces text instead of tool calls
+- search limit increased to 2000 for counting (files with 1000+ lines)
+
+## Environment Variables
+
+| Var | Default | Notes |
+|---|---|---|
+| `OPENAI_API_KEY` | — | Model API key |
+| `OPENAI_BASE_URL` | — | vLLM endpoint URL |
+| `MODEL_ID` | gpt-4.1-2025-04-14 | Model name |
+| `BITGN_API_KEY` | — | Leaderboard key |
+| `BITGN_RUN_NAME` | agent-v2-run | Run name on leaderboard |
+| `AGENT_CONCURRENCY` | 10 | Parallel agents (slider up to 30) |
+| `AGENT_MAX_TURNS` | 50 | Max ReAct steps per task |
+| `AGENT_REQUEST_TIMEOUT` | 120 | LLM timeout (seconds) |
+
+## Documentation
+
+- [Benchmark Overview](docs/benchmark-overview.md) — Protocol, runtime, workspaces
+- [Tasks Catalog](docs/tasks-catalog.md) — All 43 tasks with expected outcomes
+- [Scoring Rules](docs/scoring-rules.md) — grounding_refs, common failures
+- [Architecture](docs/architecture.md) — v1 legacy pipeline
+- [Configuration](docs/configuration.md) — Env vars, commands
+- [**Optimization Guide**](docs/optimization-guide.md) — All learnings, error patterns, fixes
+
+## Current Score: ~81% (35/43)
+
+Best run: 79.1% stable, 83% peak with lucky variance.
+
+### Solved Patterns
+- Inbox security (obvious + subtle injection + OTP mismatch)
+- Cross-account verification (sender vs account ownership)
+- Trap workspace detection (non-standard workspace with docs chain)
+- Outbox seq.json workflow (read README → read seq → write → bump)
+- Counting with search limit=2000
+- Grounding refs for manager contacts
+
+### Remaining: t23 (multiple contacts disambiguation)
+Agent finds 2 contacts with same name, follows docs guardrail "clarify if multiple match".
+Scorer expects OK — agent should resolve by context (account attributes, compliance_flags).
+**Fix needed**: override guardrail when inbox message context provides clear disambiguation.
+
+## Dashboard Features
+
+- **Run tab**: live SSE logs per task, score, tool calls, timing
+- **Compare tab**: heatmap across runs, stability analysis
+- **Skills tab**: view/test all prompts, system prompt viewer
+- **Sidebar**: run history, delete, compare checkboxes
+- **Per-task**: Copy log button, Platform log link (harness_url)
+- **SQLite**: all events persisted in benchmark-runs/pac1.db
